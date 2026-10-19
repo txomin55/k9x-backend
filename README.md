@@ -16,7 +16,7 @@ Three profiles, chosen at runtime with the `SPRING_PROFILES_ACTIVE` environment 
 
 | Profile | Where the app runs | Database | Notes |
 |---|---|---|---|
-| `local` | your machine | local Postgres container | DEBUG logs, swagger enabled, crons every 2 min |
+| `local` | your machine | local Postgres container | DEBUG logs, swagger enabled, real cron schedule |
 | `local-remote` | your machine | remote Supabase | DEBUG logs, swagger enabled, real cron schedule |
 | `deployed` | Render (staging) and Fly (production) | remote Supabase | WARN logs, swagger and api-docs disabled, only the `health` actuator endpoint exposed |
 
