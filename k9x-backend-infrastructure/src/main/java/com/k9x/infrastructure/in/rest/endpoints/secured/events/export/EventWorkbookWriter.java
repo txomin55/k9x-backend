@@ -90,9 +90,10 @@ public class EventWorkbookWriter {
             if (!ranked.isEmpty()) {
                 // The classification sheet keeps the ranking order; the per-competitor sheets are laid out by
                 // competitor number, which is the order an organizer flips through them in.
-                writeClassification(sheets, ranked);
-                for (FetchClassificationCompetitorDTO competitor : byCompetitorNumber(ranked)) {
-                    writeCompetitorDetail(sheets, competitor, event,
+                Map<String, Short> numbers = competitorNumbers(event, ranked);
+                writeClassification(sheets, ranked, numbers);
+                for (FetchClassificationCompetitorDTO competitor : byCompetitorNumber(ranked, numbers)) {
+                    writeCompetitorDetail(sheets, competitor, numbers.get(competitor.dogIdentification()), event,
                             coefByExerciseId == null ? Map.of() : coefByExerciseId);
                 }
             }
@@ -150,11 +151,27 @@ public class EventWorkbookWriter {
 
     /** Competitor numbers are nullable; those competitors keep their ranking order at the end. */
     private List<FetchClassificationCompetitorDTO> byCompetitorNumber(
-            List<FetchClassificationCompetitorDTO> competitors) {
+            List<FetchClassificationCompetitorDTO> competitors, Map<String, Short> numbers) {
         return competitors.stream()
-                .sorted(Comparator.comparing(FetchClassificationCompetitorDTO::competitorNumber,
+                .sorted(Comparator.comparing((FetchClassificationCompetitorDTO c) -> numbers.get(c.dogIdentification()),
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    private Map<String, Short> competitorNumbers(FetchEventDetailDTO event,
+                                                 List<FetchClassificationCompetitorDTO> competitors) {
+        Map<String, FetchObdxEventCompetitorDTO> enrolled = enrolledByDogIdentification(event);
+        Map<String, Short> numbers = new HashMap<>();
+        for (FetchClassificationCompetitorDTO competitor : competitors) {
+            FetchObdxEventCompetitorDTO enrollment = enrolled.get(competitor.dogIdentification());
+            Short number = enrollment != null && enrollment.competitorNumber() != null
+                    ? enrollment.competitorNumber()
+                    : competitor.competitorNumber();
+            if (competitor.dogIdentification() != null && number != null) {
+                numbers.put(competitor.dogIdentification(), number);
+            }
+        }
+        return numbers;
     }
 
     /**
@@ -167,7 +184,8 @@ public class EventWorkbookWriter {
                 .collect(Collectors.toMap(FetchObdxEventCompetitorDTO::dogIdentification, c -> c, (a, _) -> a));
     }
 
-    private void writeClassification(Sheets sheets, List<FetchClassificationCompetitorDTO> competitors) {
+    private void writeClassification(Sheets sheets, List<FetchClassificationCompetitorDTO> competitors,
+                                     Map<String, Short> numbers) {
         Sheet sheet = sheets.create(translate("export.sheet.classification"));
         sheet.header(List.of(
                 translate("export.column.position"), translate("export.column.competitor_number"),
@@ -179,7 +197,7 @@ public class EventWorkbookWriter {
         int row = 1;
         for (FetchClassificationCompetitorDTO competitor : competitors) {
             sheet.number(row, 0, competitor.position());
-            sheet.number(row, 1, competitor.competitorNumber());
+            sheet.number(row, 1, numbers.get(competitor.dogIdentification()));
             sheet.text(row, 2, competitor.dogIdentification());
             sheet.text(row, 3, competitor.dogName());
             sheet.text(row, 4, competitor.handler());
@@ -198,8 +216,8 @@ public class EventWorkbookWriter {
      * for on paper.
      */
     private void writeCompetitorDetail(Sheets sheets, FetchClassificationCompetitorDTO competitor,
-                                       FetchEventDetailDTO event, Map<String, BigDecimal> coefByExerciseId) {
-        Sheet sheet = sheets.create(competitorSheetName(competitor));
+                                       Short competitorNumber, FetchEventDetailDTO event, Map<String, BigDecimal> coefByExerciseId) {
+        Sheet sheet = sheets.create(competitorSheetName(competitor, competitorNumber));
 
         Map<String, String> exerciseNames = event.exercises().stream()
                 .filter(e -> e.id() != null && e.name() != null)
@@ -207,7 +225,7 @@ public class EventWorkbookWriter {
         FetchObdxEventCompetitorDTO enrolled = enrolledByDogIdentification(event).get(competitor.dogIdentification());
 
         int rowIndex = 0;
-        rowIndex = detailRow(sheet, rowIndex, "export.column.competitor_number", competitor.competitorNumber());
+        rowIndex = detailRow(sheet, rowIndex, "export.column.competitor_number", competitorNumber);
         rowIndex = detailRow(sheet, rowIndex, "export.column.start_number", competitor.startOrder());
         rowIndex = detailRow(sheet, rowIndex, "export.column.position", competitor.position());
         rowIndex = detailRow(sheet, rowIndex, "export.column.identification", competitor.dogIdentification());
@@ -324,9 +342,9 @@ public class EventWorkbookWriter {
      * Competitor numbers are the natural sheet name but are nullable and not guaranteed unique across an
      * event, so the name falls back to the dog; {@link Sheets#create} suffixes it until it is unique.
      */
-    private String competitorSheetName(FetchClassificationCompetitorDTO competitor) {
-        String base = competitor.competitorNumber() != null
-                ? String.valueOf(competitor.competitorNumber())
+    private String competitorSheetName(FetchClassificationCompetitorDTO competitor, Short competitorNumber) {
+        String base = competitorNumber != null
+                ? String.valueOf(competitorNumber)
                 : competitor.dogName() != null ? competitor.dogName() : competitor.dogIdentification();
         return base == null ? "-" : base;
     }

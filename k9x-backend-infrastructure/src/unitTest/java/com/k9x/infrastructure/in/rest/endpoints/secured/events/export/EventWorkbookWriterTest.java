@@ -272,6 +272,27 @@ class EventWorkbookWriterTest {
         }
     }
 
+    @Test
+    void takes_the_competitor_number_from_the_enrollment_when_the_classification_lacks_it() throws IOException {
+        FetchClassificationDTO base = classification();
+        FetchClassificationCompetitorDTO c = base.obdx().competitors().getFirst();
+        FetchClassificationCompetitorDTO withoutNumber = new FetchClassificationCompetitorDTO(
+                c.dogIdentification(), c.dogName(), c.breed(), c.owner(), c.handler(), c.team(), c.country(),
+                c.startOrder(), null, c.position(), c.totalScore(), c.scoreRating(), c.tied(), c.status(), c.bih(),
+                c.reserve(), c.notCompeting(), c.exercises(), c.awards(), c.qualification(), c.rankScore());
+        FetchClassificationDTO stale = new FetchClassificationDTO("event-1", "Spring Cup", "FINISHED", "stage-1",
+                "Stage A", "Cup", "OBDX", "OBDX.FCI_GRADE_1.V2022", "Grade 1", 0L,
+                new FetchObdxClassificationDTO(0L, List.of(withoutNumber), "MID_AVG", List.of()), "A", null);
+
+        try (XSSFWorkbook workbook = read(writer.write(event(), stale, COEFFICIENTS))) {
+            Sheet detail = workbook.getSheet("7");
+            assertThat(detail).isNotNull();
+            assertThat(detail.getRow(0).getCell(1).getNumericCellValue()).isEqualTo(7d);
+            assertThat(workbook.getSheet("export.sheet.classification").getRow(1).getCell(1).getNumericCellValue())
+                    .isEqualTo(7d);
+        }
+    }
+
     /**
      * The classification carries the breed and the country as bare ids, the same way the read endpoints get
      * them; the workbook is read by people, so it must show the localised names instead.
