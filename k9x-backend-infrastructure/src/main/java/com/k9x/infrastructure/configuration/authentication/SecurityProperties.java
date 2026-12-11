@@ -15,6 +15,6 @@ public record SecurityProperties(
         RefreshCookie refreshCookie
 ) {
 
-    public record RefreshCookie(String sameSite, boolean secure) {
+    public record RefreshCookie(String sameSite, boolean secure, String path) {
     }
 }

@@ -20,3 +20,4 @@ k9x-backend:
     refresh-cookie:
       same-site: "Lax"
       secure: false
+      path: "/refresh"

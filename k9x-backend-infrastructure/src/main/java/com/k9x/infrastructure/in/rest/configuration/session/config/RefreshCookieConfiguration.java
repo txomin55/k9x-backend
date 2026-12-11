@@ -13,6 +13,7 @@ public class RefreshCookieConfiguration {
         return new RefreshTokenCookie(
                 securityProperties.jwtRefreshTtlDays(),
                 securityProperties.refreshCookie().sameSite(),
-                securityProperties.refreshCookie().secure());
+                securityProperties.refreshCookie().secure(),
+                securityProperties.refreshCookie().path());
     }
 }

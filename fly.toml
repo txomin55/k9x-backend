@@ -28,6 +28,8 @@ primary_region = 'cdg'
   # Exports metrics, traces and logs over OTLP to New Relic (the `management` block of application.yml),
   # authenticated with the NEW_RELIC_LICENSE_KEY secret. Staging leaves it unset and exports nothing.
   OTLP_EXPORT_ENABLED = 'true'
+  REFRESH_COOKIE_PATH = '/api/refresh'
+  REFRESH_COOKIE_SAME_SITE = 'Lax'
 
 [http_service]
   internal_port = 4000
