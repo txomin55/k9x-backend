@@ -71,8 +71,9 @@ class GetDogListJooqAdapterTest {
         assertThat(capturedSql.get())
                 .contains("from \"k9x\".\"dogs\"")
                 .contains("where (\"k9x\".\"dogs\".\"creator\" = ? "
+                        + "and (\"k9x\".\"dogs\".\"owner\" is null or \"k9x\".\"dogs\".\"owner\" = ?) "
                         + "and \"k9x\".\"dogs\".\"deleted_at\" is null)");
-        assertThat(capturedBindings.get()).containsExactly("creator-123");
+        assertThat(capturedBindings.get()).containsExactly("creator-123", "creator-123");
     }
 
     @Test
@@ -93,9 +94,10 @@ class GetDogListJooqAdapterTest {
         assertThat(capturedSql.get())
                 .contains("from \"k9x\".\"dogs\"")
                 .contains("where ((\"k9x\".\"dogs\".\"owner\" = ? "
-                        + "or \"k9x\".\"dogs\".\"creator\" = ?) "
+                        + "or (\"k9x\".\"dogs\".\"creator\" = ? "
+                        + "and (\"k9x\".\"dogs\".\"owner\" is null or \"k9x\".\"dogs\".\"owner\" = ?))) "
                         + "and \"k9x\".\"dogs\".\"deleted_at\" is null)");
-        assertThat(capturedBindings.get()).containsExactly("user-123", "user-123");
+        assertThat(capturedBindings.get()).containsExactly("user-123", "user-123", "user-123");
     }
 
     @Test

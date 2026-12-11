@@ -56,7 +56,8 @@ public class GetDogListJooqAdapter implements GetDogListPersistencePort {
             ownership = ownership.or(Tables.DOGS.OWNER.eq(filter.owner()));
         }
         if (filter.creator() != null) {
-            ownership = ownership.or(Tables.DOGS.CREATOR.eq(filter.creator()));
+            ownership = ownership.or(Tables.DOGS.CREATOR.eq(filter.creator())
+                    .and(Tables.DOGS.OWNER.isNull().or(Tables.DOGS.OWNER.eq(filter.creator()))));
         }
         return ownership;
     }
