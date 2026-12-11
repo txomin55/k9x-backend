@@ -7,4 +7,6 @@ public interface ClassificationCacheManagerPort {
     FetchObdxClassificationDTO getIfPresentAndValid(String eventId, int ttlSeconds);
 
     void put(String eventId, FetchObdxClassificationDTO dto);
+
+    void evict(String eventId);
 }

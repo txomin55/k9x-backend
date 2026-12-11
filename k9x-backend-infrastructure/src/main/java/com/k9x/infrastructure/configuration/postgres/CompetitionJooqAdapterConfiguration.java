@@ -4,6 +4,9 @@ import com.k9x.application.competitions.port.GetCompetitionListPersistencePort;
 import com.k9x.application.competitions.port.GetSelectableCompetitionsPersistencePort;
 import com.k9x.application.competitions.port.GetCompetitionPersistencePort;
 import com.k9x.application.competitions.port.SaveCompetitionPersistencePort;
+import com.k9x.application.events.obdx.use_case.port.ClassificationCacheManagerPort;
+import com.k9x.application.events.use_case.port.EventClassificationCacheManagerPort;
+import com.k9x.infrastructure.out.cache.ClassificationEvictingSaveCompetitionAdapter;
 import com.k9x.infrastructure.out.postgres.competitions.GetCompetitionJooqAdapter;
 import com.k9x.infrastructure.out.postgres.competitions.GetCompetitionListJooqAdapter;
 import com.k9x.infrastructure.out.postgres.competitions.GetSelectableCompetitionsJooqAdapter;
@@ -32,8 +35,11 @@ public class CompetitionJooqAdapterConfiguration {
     }
 
     @Bean
-    public SaveCompetitionPersistencePort saveCompetitionPersistencePort() {
-        return new SaveCompetitionJooqAdapter(dsl);
+    public SaveCompetitionPersistencePort saveCompetitionPersistencePort(
+            ClassificationCacheManagerPort classificationCacheManagerPort,
+            EventClassificationCacheManagerPort eventClassificationCacheManagerPort) {
+        return new ClassificationEvictingSaveCompetitionAdapter(new SaveCompetitionJooqAdapter(dsl),
+                classificationCacheManagerPort, eventClassificationCacheManagerPort);
     }
 
     @Bean

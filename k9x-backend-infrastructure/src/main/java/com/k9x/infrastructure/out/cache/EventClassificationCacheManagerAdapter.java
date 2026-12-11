@@ -40,6 +40,11 @@ public class EventClassificationCacheManagerAdapter implements EventClassificati
         cache.put(eventId, new Entry(context, System.currentTimeMillis()));
     }
 
+    @Override
+    public void evict(String eventId) {
+        cache.invalidate(eventId);
+    }
+
     private record Entry(EventClassificationContextDTO context, long computedAt) {
     }
 }

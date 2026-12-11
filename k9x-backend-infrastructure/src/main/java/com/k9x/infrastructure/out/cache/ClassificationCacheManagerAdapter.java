@@ -40,6 +40,11 @@ public class ClassificationCacheManagerAdapter implements ClassificationCacheMan
         cache.put(eventId, new Entry(dto, System.currentTimeMillis()));
     }
 
+    @Override
+    public void evict(String eventId) {
+        cache.invalidate(eventId);
+    }
+
     private record Entry(FetchObdxClassificationDTO dto, long computedAt) {
     }
 }
