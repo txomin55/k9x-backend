@@ -256,4 +256,5 @@ On 2026-12-11 production was down for three days. Two "Deploy production" runs o
 - Never start a deploy while another run of either backend workflow is in progress (`gh run list`). Both workflows share `concurrency: group: ghcr-k9x-backend`; keep it.
 - Moving the `production` / `staging` tag must stay a carbon copy: `imagetools create --prefer-index=false`. Without it, the prune step deletes the running image.
 - Fly and Render pull from GHCR on every machine start: an image an environment may run must never be deleted. Before changing tagging or pruning, inspect the real registry state (digests, tags, what each machine references) and list what would be deleted first.
+- Production runs in Fly region `fra` with one machine (`--ha=false`). `cdg` is deprecated and refuses new machines: if a deploy ever has to recreate a machine there, it fails and the app stays at 0 machines.
 - After every production deploy, check `https://k9x-backend.fly.dev/actuator/health`, a request through `https://k9x.vercel.app/api/...`, and that Fly shows a running machine.
