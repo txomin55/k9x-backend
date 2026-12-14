@@ -79,7 +79,7 @@ jobs:
             GPR_KEY=${{ secrets.GPR_KEY || secrets.GITHUB_TOKEN }}
 
       - name: Deploy to Fly
-        run: flyctl deploy --app k9x-backend --image "$GHCR_IMAGE:sha-$GITHUB_SHA"
+        run: flyctl deploy --app k9x-backend --ha=false --image "$GHCR_IMAGE:sha-$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

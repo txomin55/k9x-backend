@@ -17,7 +17,7 @@
 #                   NEW_RELIC_LICENSE_KEY=...
 
 app = 'k9x-backend'
-primary_region = 'cdg'
+primary_region = 'fra'
 
 [env]
   SPRING_PROFILES_ACTIVE = 'deployed'
