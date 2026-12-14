@@ -246,3 +246,14 @@ Use `MockConnection` / `MockDataProvider` — no real database, no Spring contex
 
 - `DateUtils.nowUtcMillis()` — always use this for timestamps, never `System.currentTimeMillis()` directly.
 - `UserInfoDTO` — carries `getEmail()` and `isOrganizer()` for the authenticated user; injected into every secured endpoint.
+
+---
+
+## Deploys and the image registry
+
+On 2026-12-11 production was down for three days. Two "Deploy production" runs overlapped, and the GHCR prune deleted the image Fly was running: `docker buildx imagetools create` wraps the image in a new index by default, so the real manifest was left untagged and pruned. The failed overlapping Fly release left the app with 0 machines.
+
+- Never start a deploy while another run of either backend workflow is in progress (`gh run list`). Both workflows share `concurrency: group: ghcr-k9x-backend`; keep it.
+- Moving the `production` / `staging` tag must stay a carbon copy: `imagetools create --prefer-index=false`. Without it, the prune step deletes the running image.
+- Fly and Render pull from GHCR on every machine start: an image an environment may run must never be deleted. Before changing tagging or pruning, inspect the real registry state (digests, tags, what each machine references) and list what would be deleted first.
+- After every production deploy, check `https://k9x-backend.fly.dev/actuator/health`, a request through `https://k9x.vercel.app/api/...`, and that Fly shows a running machine.
