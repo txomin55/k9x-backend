@@ -257,9 +257,9 @@ class EventWorkbookWriterTest {
     }
 
     @Test
-    void writes_one_sheet_per_competitor_named_after_the_competitor_number() throws IOException {
+    void writes_one_sheet_per_competitor_named_after_the_competitor_number_and_the_dog() throws IOException {
         try (XSSFWorkbook workbook = read(writer.write(event(), classification(), COEFFICIENTS))) {
-            Sheet sheet = workbook.getSheet("7");
+            Sheet sheet = workbook.getSheet("7_Rex");
             assertThat(sheet).isNotNull();
 
             String flattened = flatten(sheet);
@@ -285,7 +285,7 @@ class EventWorkbookWriterTest {
                 new FetchObdxClassificationDTO(0L, List.of(withoutNumber), "MID_AVG", List.of()), "A", null);
 
         try (XSSFWorkbook workbook = read(writer.write(event(), stale, COEFFICIENTS))) {
-            Sheet detail = workbook.getSheet("7");
+            Sheet detail = workbook.getSheet("7_Rex");
             assertThat(detail).isNotNull();
             assertThat(detail.getRow(0).getCell(1).getNumericCellValue()).isEqualTo(7d);
             assertThat(workbook.getSheet("export.sheet.classification").getRow(1).getCell(1).getNumericCellValue())
@@ -300,7 +300,7 @@ class EventWorkbookWriterTest {
     @Test
     void writes_the_competitor_breed_and_country_by_name_and_not_by_id() throws IOException {
         try (XSSFWorkbook workbook = read(writer.write(event(), classification(), COEFFICIENTS))) {
-            String flattened = flatten(workbook.getSheet("7"));
+            String flattened = flatten(workbook.getSheet("7_Rex"));
 
             assertThat(flattened).contains("Border Collie").doesNotContain("breed-1");
             assertThat(flattened).contains("Spain");
@@ -350,7 +350,7 @@ class EventWorkbookWriterTest {
                 null);
 
         try (XSSFWorkbook workbook = read(writer.write(twoJudges, classification, COEFFICIENTS))) {
-            Sheet sheet = workbook.getSheet("7");
+            Sheet sheet = workbook.getSheet("7_Rex");
 
             int headerRow = -1;
             for (Row row : sheet) {

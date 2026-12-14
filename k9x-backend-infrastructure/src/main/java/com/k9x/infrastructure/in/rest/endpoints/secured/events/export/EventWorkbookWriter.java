@@ -212,8 +212,8 @@ public class EventWorkbookWriter {
 
     /**
      * One sheet per competitor: their full record on top, then a row per exercise with one column per judge,
-     * closed by the totals. Sheets are named after the competitor number, which is what an organizer looks
-     * for on paper.
+     * closed by the totals. Sheets are named after the competitor number and the dog, see
+     * {@link #competitorSheetName}.
      */
     private void writeCompetitorDetail(Sheets sheets, FetchClassificationCompetitorDTO competitor,
                                        Short competitorNumber, FetchEventDetailDTO event, Map<String, BigDecimal> coefByExerciseId) {
@@ -339,14 +339,18 @@ public class EventWorkbookWriter {
     }
 
     /**
-     * Competitor numbers are the natural sheet name but are nullable and not guaranteed unique across an
-     * event, so the name falls back to the dog; {@link Sheets#create} suffixes it until it is unique.
+     * Named {@code <competitor number>_<dog name>}: the number is what an organizer looks for on paper and the
+     * name tells the tabs apart at a glance. Either part may be missing (the number is nullable, the name falls
+     * back to the dog's identification), and neither is guaranteed unique, so {@link Sheets#create} suffixes
+     * the name until it is; it also trims it to Excel's 31 characters, cutting the end of a long dog name.
      */
     private String competitorSheetName(FetchClassificationCompetitorDTO competitor, Short competitorNumber) {
-        String base = competitorNumber != null
-                ? String.valueOf(competitorNumber)
-                : competitor.dogName() != null ? competitor.dogName() : competitor.dogIdentification();
-        return base == null ? "-" : base;
+        String dog = competitor.dogName() != null && !competitor.dogName().isBlank()
+                ? competitor.dogName().strip() : competitor.dogIdentification();
+        if (competitorNumber == null) {
+            return dog == null ? "-" : dog;
+        }
+        return dog == null ? String.valueOf(competitorNumber) : competitorNumber + "_" + dog;
     }
 
     private void writeConfiguration(Sheets sheets, FetchEventDetailDTO event) {
