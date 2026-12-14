@@ -17,6 +17,10 @@ on:
 env:
   GHCR_IMAGE: ghcr.io/${{ github.repository }}
 
+concurrency:
+  group: ghcr-k9x-backend
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -65,15 +69,16 @@ jobs:
         run: |
           digest=$(docker buildx imagetools inspect "$GHCR_IMAGE:sha-$GITHUB_SHA" \
                      --format '{{.Manifest.Digest}}')
-          docker buildx imagetools create --tag "$GHCR_IMAGE:staging" "$GHCR_IMAGE@$digest"
+          docker buildx imagetools create --prefer-index=false --tag "$GHCR_IMAGE:staging" "$GHCR_IMAGE@$digest"
 
       - name: Trigger the Render deploy
         run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
 
       # Only the image each environment is running is kept: every version without the production
-      # or staging tag is deleted, so the package stays within the storage quota. The build sets
-      # provenance: false, so each image is a single manifest and deleting a version never strips a
-      # layer from a tagged one.
+      # or staging tag is deleted, so the package stays within the storage quota. This is only safe
+      # because the tag is a carbon copy (--prefer-index=false keeps the digest Fly or Render pulled,
+      # instead of wrapping it in a new index whose child would be untagged and deleted) and because
+      # the shared concurrency group keeps another deploy from pushing mid-prune.
       - name: Prune old image versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
