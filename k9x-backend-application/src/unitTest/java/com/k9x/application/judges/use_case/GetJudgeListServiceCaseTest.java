@@ -84,4 +84,37 @@ class GetJudgeListServiceCaseTest {
         assertThat(result.getFirst().name()).isEqualTo("Rex");
         assertThat(result.getFirst().country()).isEqualTo("ES");
     }
+
+    @Test
+    void leaves_out_the_anonymous_judges_for_anyone_but_support() {
+        Judge real = new Judge("id-1", "Rex", "user-1", "ES", 0L, 0L, null);
+        Judge unnumbered = new Judge("UNKNOWN", "UNKNOWN", "k9x.support@gmail.com", "UNKNOWN", 0L, 0L, null);
+        Judge numbered = new Judge("UNKNOWN_3", "UNKNOWN_3", "k9x.support@gmail.com", "UNKNOWN", 0L, 0L, null);
+        when(getJudgeListPersistencePort.getJudges(null, null)).thenReturn(List.of(real, unnumbered, numbered));
+
+        List<JudgeDTO> result = serviceCase.getJudges("user-1", true, false, null);
+
+        assertThat(result).extracting(JudgeDTO::id).containsExactly("id-1");
+    }
+
+    @Test
+    void keeps_the_anonymous_judges_for_support() {
+        Judge real = new Judge("id-1", "Rex", "user-1", "ES", 0L, 0L, null);
+        Judge numbered = new Judge("UNKNOWN_3", "UNKNOWN_3", "k9x.support@gmail.com", "UNKNOWN", 0L, 0L, null);
+        when(getJudgeListPersistencePort.getJudges(null, null)).thenReturn(List.of(real, numbered));
+
+        List<JudgeDTO> result = serviceCase.getJudges("k9x.support@gmail.com", true, false, null);
+
+        assertThat(result).extracting(JudgeDTO::id).containsExactly("id-1", "UNKNOWN_3");
+    }
+
+    @Test
+    void keeps_a_real_judge_whose_name_merely_contains_unknown() {
+        Judge judge = new Judge("UNKNOWN_SMITH", "Unknown Smith", "user-1", "GB", 0L, 0L, null);
+        when(getJudgeListPersistencePort.getJudges(null, null)).thenReturn(List.of(judge));
+
+        List<JudgeDTO> result = serviceCase.getJudges("user-1", true, false, null);
+
+        assertThat(result).hasSize(1);
+    }
 }
