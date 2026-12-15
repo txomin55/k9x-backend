@@ -20,6 +20,7 @@ import com.k9x.application.users.port.GetUserInfoPersistencePort;
 import com.k9x.domain.competitions.aggregates.CompetitionAggregate;
 import com.k9x.domain.competitions.aggregates.CompetitionSnapshot;
 import com.k9x.domain.competitions.aggregates.CompetitionSource;
+import com.k9x.domain.competitions.commands.ObdxCompetitorItem;
 import com.k9x.domain.competitions.commands.ObdxEventInfoUpdated;
 import com.k9x.domain.disciplines.obdx.ObdxAvgMethod;
 import com.k9x.domain.disciplines.obdx.ObdxEventCategory;
@@ -27,6 +28,7 @@ import com.k9x.domain.dogs.aggregates.Dog;
 import com.k9x.domain.dogs.aggregates.Sex;
 import com.k9x.domain.events.aggregates.EventSnapshot;
 import com.k9x.domain.events.exceptions.EventNotFoundException;
+import com.k9x.domain.events.valueobjects.EventCompetitor;
 import com.k9x.domain.exceptions.UnauthorizedResourceException;
 import com.k9x.domain.stages.aggregates.StageSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +42,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -255,8 +258,8 @@ class UpdateObdxEventServiceCaseTest {
     @Test
     void throws_exception_when_dog_is_duplicated() {
         UpdateObdxEventCommand command = new UpdateObdxEventCommand("Event 1", "config-1", 1735689600000L, ObdxAvgMethod.MID_AVG,
-                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-1", 1, null, false, null, false),
-                        new UpdateObdxEventCommand.CompetitorCommand("dog-1", 2, null, false, null, false)),
+                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-1", 1, null, null, false, null, false),
+                        new UpdateObdxEventCommand.CompetitorCommand("dog-1", 2, null, null, false, null, false)),
                 List.of(), List.of(), List.of(), null, ObdxEventCategory.CLUB);
 
         assertThatThrownBy(() -> serviceCase.updateEvent("event-1", command, "user-1", true))
@@ -268,7 +271,7 @@ class UpdateObdxEventServiceCaseTest {
     @Test
     void throws_exception_when_bih_true_for_male_dog() {
         UpdateObdxEventCommand command = new UpdateObdxEventCommand("Event 1", "config-1", 1735689600000L, ObdxAvgMethod.AVG,
-                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-1", 1, null, true, null, false)), List.of(), List.of(), List.of(), null, ObdxEventCategory.CLUB);
+                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-1", 1, null, null, true, null, false)), List.of(), List.of(), List.of(), null, ObdxEventCategory.CLUB);
         when(getCompetitionPersistencePort.competitionIdByEvent("event-1")).thenReturn("comp-1");
         when(getDogPersistencePort.getDog("dog-1"))
                 .thenReturn(new Dog("dog-1", "id", null, "breed", "Rex", "img", "owner-1", "handler-1", "creator-1", "ES", "team",
@@ -353,10 +356,37 @@ class UpdateObdxEventServiceCaseTest {
         assertThat(recordedChange().rankScore()).isNull();
     }
 
+    @Test
+    void accepting_one_of_two_pending_competitors_keeps_the_other_pending() {
+        EventCompetitor pendingEs = new EventCompetitor("dog-es", "Rex", "o", "h", "t", "ES", "b", null, null, null,
+                (short) 1, null, false, false, null, null, null, null, null);
+        EventCompetitor pendingFr = new EventCompetitor("dog-fr", "Rex", "o", "h", "t", "FR", "b", null, null, null,
+                (short) 2, null, false, false, null, null, null, null, null);
+        EventSnapshot event = new EventSnapshot("event-1", null, null, "Event 1", "stage-1", "user-1", null, 0L, 0L, null,
+                ObdxAvgMethod.AVG, List.of(pendingEs, pendingFr), List.of(), List.of(), List.of(), List.of(), null, null, null);
+        StageSnapshot stage = new StageSnapshot("stage-1", "Stage 1", "comp-1", "user-1", 4102444800000L, Long.MAX_VALUE,
+                0L, 0L, null, List.of(event));
+        when(getCompetitionPersistencePort.competitionIdByEvent("event-1")).thenReturn("comp-1");
+        when(getCompetitionPersistencePort.getCompetition("comp-1")).thenReturn(new CompetitionSnapshot("comp-1", "WC",
+                "user-1", "Org", "ES", null, null, null, null, CompetitionSource.API, null, 0L, 0L, null, List.of(stage)));
+        when(getDogPersistencePort.getDog("dog-es")).thenReturn(dogFrom("dog-es", "ES"));
+        when(getDogPersistencePort.getDog("dog-fr")).thenReturn(dogFrom("dog-fr", "FR"));
+        UpdateObdxEventCommand command = new UpdateObdxEventCommand("Event 1", "config-1", 1735689600000L, ObdxAvgMethod.AVG,
+                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-es", 1, null, true, false, null, false),
+                        new UpdateObdxEventCommand.CompetitorCommand("dog-fr", 2, null, null, false, null, false)),
+                List.of(), List.of(), List.of(), null, ObdxEventCategory.CLUB);
+
+        serviceCase.updateEvent("event-1", command, "user-1", true);
+
+        assertThat(recordedChange().competitors())
+                .extracting(ObdxCompetitorItem::dogIdentification, ObdxCompetitorItem::verified)
+                .containsExactly(tuple("dog-es", true), tuple("dog-fr", false));
+    }
+
     private UpdateObdxEventCommand obdxCommand(String configurationId, ObdxEventCategory category) {
         return new UpdateObdxEventCommand("Event 1", configurationId, 1735689600000L, ObdxAvgMethod.AVG,
-                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-es", 1, null, false, null, false),
-                        new UpdateObdxEventCommand.CompetitorCommand("dog-fr", 2, null, false, null, false)),
+                List.of(new UpdateObdxEventCommand.CompetitorCommand("dog-es", 1, null, null, false, null, false),
+                        new UpdateObdxEventCommand.CompetitorCommand("dog-fr", 2, null, null, false, null, false)),
                 List.of(), List.of(), List.of(), null, category);
     }
 

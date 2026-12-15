@@ -32,7 +32,7 @@ public class UpdateObdxEventInfo implements SecuredEventsUpdateInfoObdxApiDelega
                         ObdxAvgMethod.valueOf(body.getScoreCalculation()),
                         body.getCompetitors() == null ? List.of() : body.getCompetitors().stream()
                                 .map(c -> new UpdateObdxEventCommand.CompetitorCommand(c.getDogIdentification(), c.getPosition(),
-                                        c.getCompetitorNumber(),
+                                        c.getCompetitorNumber(), c.getAccepted(),
                                         Boolean.TRUE.equals(c.getBih()), c.getPrimer(),
                                         Boolean.TRUE.equals(c.getReserve())))
                                 .toList(),

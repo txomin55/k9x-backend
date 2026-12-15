@@ -17,7 +17,8 @@ public record UpdateObdxEventCommand(
         String commissioner,
         ObdxEventCategory category
 ) {
-    public record CompetitorCommand(String dogIdentification, Integer order, Integer competitorNumber, boolean bih, String primer, boolean reserve) {
+    public record CompetitorCommand(String dogIdentification, Integer order, Integer competitorNumber, Boolean accepted,
+                                    boolean bih, String primer, boolean reserve) {
     }
 
     public record ExerciseCommand(String exerciseId, Integer order, List<String> tags, List<String> judgeIds) {

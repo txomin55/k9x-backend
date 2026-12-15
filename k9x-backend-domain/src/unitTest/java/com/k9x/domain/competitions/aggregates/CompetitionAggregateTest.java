@@ -658,7 +658,7 @@ class CompetitionAggregateTest {
     void updateObdxEventInfo_snapshots_the_dog_of_a_competitor_joining_now() {
         CompetitionAggregate aggregate = CompetitionAggregate.of(competition(OWNER, null, stageWith(event(null), FUTURE, FUTURE)));
         ObdxEventUpdateData data = new ObdxEventUpdateData("Event", "cfg-1", ObdxAvgMethod.MID_AVG, 100L,
-                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, false, null, false, SNAPSHOT)),
+                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, null, false, null, false, false, SNAPSHOT)),
                 List.of(), List.of(), List.of(), 700, null, null);
 
         aggregate.updateObdxEventInfo("evt-1", data, OWNER, NOW);
@@ -677,7 +677,7 @@ class CompetitionAggregateTest {
         CompetitionAggregate aggregate =
                 CompetitionAggregate.of(competition(OWNER, null, stageWith(eventWithCompetitors, FUTURE, FUTURE)));
         ObdxEventUpdateData data = new ObdxEventUpdateData("Event", "cfg-1", ObdxAvgMethod.MID_AVG, 100L,
-                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, false, null, false, SNAPSHOT)),
+                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, null, false, null, false, false, SNAPSHOT)),
                 List.of(), List.of(), List.of(), 700, null, null);
 
         aggregate.updateObdxEventInfo("evt-1", data, OWNER, NOW);
@@ -698,13 +698,97 @@ class CompetitionAggregateTest {
         CompetitionAggregate aggregate =
                 CompetitionAggregate.of(competition(OWNER, null, stageWith(eventWithCompetitors, FUTURE, FUTURE)));
         ObdxEventUpdateData data = new ObdxEventUpdateData("Event", "cfg-1", ObdxAvgMethod.MID_AVG, 100L,
-                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, false, null, false, SNAPSHOT)),
+                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, null, false, null, false, false, SNAPSHOT)),
                 List.of(), List.of(), List.of(), 700, null, null);
 
         aggregate.updateObdxEventInfo("evt-1", data, OWNER, NOW);
 
         ObdxEventInfoUpdated change = assertInstanceOf(ObdxEventInfoUpdated.class, onlyChange(aggregate));
         assertEquals(SNAPSHOT, change.competitors().getFirst().dogSnapshot());
+    }
+
+    private EventCompetitor includedCompetitor(String dogIdentification, Boolean verified, boolean notCompeting) {
+        return new EventCompetitor(dogIdentification, dogIdentification, "o", "h", "t", "c", "b", "i", null, null,
+                (short) 1, null, verified, notCompeting, null, null, null, null, SNAPSHOT);
+    }
+
+    private CompetitionAggregate aggregateWithCompetitors(EventCompetitor... competitors) {
+        EventSnapshot eventWithCompetitors = new EventSnapshot("evt-1", null, null, "Event", "stage-1", OWNER, null,
+                0L, 0L, null, ObdxAvgMethod.MID_AVG, List.of(competitors), List.of(), List.of(), List.of(), List.of(), null, null, null);
+        return CompetitionAggregate.of(competition(OWNER, null, stageWith(eventWithCompetitors, FUTURE, FUTURE)));
+    }
+
+    private ObdxCompetitorItem competitorItem(String dogIdentification, short startNumber, Boolean accepted) {
+        return new ObdxCompetitorItem(dogIdentification, startNumber, null, accepted, false, null, false, false, SNAPSHOT);
+    }
+
+    private ObdxEventInfoUpdated updateWithCompetitors(CompetitionAggregate aggregate, ObdxCompetitorItem... competitors) {
+        aggregate.updateObdxEventInfo("evt-1", new ObdxEventUpdateData("Event", "cfg-1", ObdxAvgMethod.MID_AVG, 100L,
+                List.of(competitors), List.of(), List.of(), List.of(), 700, null, null), OWNER, NOW);
+        return assertInstanceOf(ObdxEventInfoUpdated.class, onlyChange(aggregate));
+    }
+
+    @Test
+    void updateObdxEventInfo_accepting_one_of_two_pending_competitors_keeps_the_other_pending() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(
+                includedCompetitor("dog-1", false, false), includedCompetitor("dog-2", false, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate,
+                competitorItem("dog-1", (short) 1, true), competitorItem("dog-2", (short) 2, null));
+
+        assertEquals(Boolean.TRUE, change.competitors().get(0).verified());
+        assertEquals(Boolean.FALSE, change.competitors().get(1).verified());
+    }
+
+    @Test
+    void updateObdxEventInfo_without_acceptance_keeps_a_pending_competitor_pending() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(includedCompetitor("dog-1", false, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate, competitorItem("dog-1", (short) 1, null));
+
+        assertEquals(Boolean.FALSE, change.competitors().getFirst().verified());
+    }
+
+    @Test
+    void updateObdxEventInfo_without_acceptance_keeps_an_accepted_competitor_accepted() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(includedCompetitor("dog-1", true, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate, competitorItem("dog-1", (short) 1, null));
+
+        assertEquals(Boolean.TRUE, change.competitors().getFirst().verified());
+    }
+
+    @Test
+    void updateObdxEventInfo_can_take_back_the_acceptance_of_a_competitor() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(includedCompetitor("dog-1", true, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate, competitorItem("dog-1", (short) 1, false));
+
+        assertEquals(Boolean.FALSE, change.competitors().getFirst().verified());
+    }
+
+    @Test
+    void updateObdxEventInfo_accepts_a_competitor_the_organizer_adds() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(includedCompetitor("dog-1", false, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate,
+                competitorItem("dog-1", (short) 1, null), competitorItem("dog-2", (short) 2, null));
+
+        assertEquals(Boolean.FALSE, change.competitors().get(0).verified());
+        assertEquals(Boolean.TRUE, change.competitors().get(1).verified());
+        assertFalse(change.competitors().get(1).notCompeting());
+    }
+
+    @Test
+    void updateObdxEventInfo_keeps_a_competitor_not_competing() {
+        CompetitionAggregate aggregate = aggregateWithCompetitors(
+                includedCompetitor("dog-1", true, true), includedCompetitor("dog-2", true, false));
+
+        ObdxEventInfoUpdated change = updateWithCompetitors(aggregate,
+                competitorItem("dog-1", (short) 1, null), competitorItem("dog-2", (short) 2, null));
+
+        assertTrue(change.competitors().get(0).notCompeting());
+        assertFalse(change.competitors().get(1).notCompeting());
     }
 
     @Test

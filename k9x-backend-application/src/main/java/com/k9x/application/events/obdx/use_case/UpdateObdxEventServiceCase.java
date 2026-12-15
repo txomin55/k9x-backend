@@ -92,7 +92,7 @@ public class UpdateObdxEventServiceCase implements TransactionalUseCase {
                 command.competitors().stream()
                         .map(c -> new ObdxCompetitorItem(c.dogIdentification(), c.order().shortValue(),
                                 c.competitorNumber() == null ? null : c.competitorNumber().shortValue(),
-                                c.bih(), c.primer(), c.reserve(),
+                                c.accepted(), c.bih(), c.primer(), c.reserve(), false,
                                 CompetitorDogSnapshot.of(competitorDogs.get(c.dogIdentification()))))
                         .toList(),
                 command.exercises().stream()

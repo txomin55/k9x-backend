@@ -325,28 +325,37 @@ public final class CompetitionAggregate {
         assertEnrollmentDeadlineBeforeStageStart(data.enrollmentDeadline(), stage);
         assertSingleMainJudge(data.judges());
         changes.add(new ObdxEventInfoUpdated(eventId, data.name(), data.configurationId(), data.scoreCalculation(),
-                data.enrollmentDeadline(), withInclusionSnapshots(event, data.competitors()), data.exercises(), data.judges(), now, data.awards(),
+                data.enrollmentDeadline(), withPreservedCompetitorState(event, data.competitors()), data.exercises(), data.judges(), now, data.awards(),
                 data.rankScore(), data.commissioner(), data.category()));
     }
 
     /**
-     * The event update rewrites the whole competitor list, so the snapshot each competitor was included with
-     * has to survive it: only dogs joining the event now take the snapshot the use case read from the dog.
+     * The event update rewrites the whole competitor list, so the state each competitor already had has to
+     * survive it: the snapshot it was included with, whether it is not competing, and its acceptance unless the
+     * update decides it. Dogs joining the event now take the snapshot the use case read from the dog and are
+     * accepted unless the update says otherwise.
      */
-    private List<ObdxCompetitorItem> withInclusionSnapshots(EventSnapshot event, List<ObdxCompetitorItem> competitors) {
+    private List<ObdxCompetitorItem> withPreservedCompetitorState(EventSnapshot event, List<ObdxCompetitorItem> competitors) {
         return competitors.stream()
-                .map(c -> c.withDogSnapshot(CompetitorDogSnapshot.atInclusion(
-                        includedSnapshotOf(event, c.dogIdentification()), c.dogSnapshot())))
+                .map(c -> {
+                    EventCompetitor existing = existingCompetitorOf(event, c.dogIdentification());
+                    CompetitorDogSnapshot snapshot = CompetitorDogSnapshot.atInclusion(
+                            existing == null ? null : existing.dogSnapshot(), c.dogSnapshot());
+                    if (existing == null) {
+                        return c.withPreservedState(c.verified() == null ? Boolean.TRUE : c.verified(), false, snapshot);
+                    }
+                    return c.withPreservedState(c.verified() == null ? existing.verified() : c.verified(),
+                            existing.notCompeting(), snapshot);
+                })
                 .toList();
     }
 
-    private CompetitorDogSnapshot includedSnapshotOf(EventSnapshot event, String dogIdentification) {
+    private EventCompetitor existingCompetitorOf(EventSnapshot event, String dogIdentification) {
         if (event.competitors() == null) {
             return null;
         }
         return event.competitors().stream()
                 .filter(c -> c.dogIdentification().equals(dogIdentification))
-                .map(EventCompetitor::dogSnapshot)
                 .findFirst()
                 .orElse(null);
     }

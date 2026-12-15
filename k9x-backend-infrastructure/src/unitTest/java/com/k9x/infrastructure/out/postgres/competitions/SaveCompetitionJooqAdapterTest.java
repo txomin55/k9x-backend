@@ -212,7 +212,7 @@ class SaveCompetitionJooqAdapterTest {
         givenCapturingDsl();
         CompetitionAggregate competition = aggregateWithActiveEvent();
         ObdxEventUpdateData data = new ObdxEventUpdateData("Event", "config-1", ObdxAvgMethod.MID_AVG, 1735689600000L,
-                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, true, null, false, null)),
+                List.of(new ObdxCompetitorItem("dog-1", (short) 1, null, null, true, null, false, false, null)),
                 List.of(new ObdxExerciseItem("exercise-1", (short) 1, new String[]{"tag1"}, new String[]{"judge-1"})),
                 List.of(new ObdxJudgeItem("judge-1", "collector@example.com", false)), List.of(), 900, null,
                 ObdxEventCategory.WC_SEMI);
@@ -230,7 +230,8 @@ class SaveCompetitionJooqAdapterTest {
         assertThat(capturedSql.get(2)).contains("delete from \"obdx\".\"event_scores\"");
         assertThat(capturedSql.get(3)).contains("delete from \"obdx\".\"event_competitors\"");
         assertThat(capturedSql.get(4)).contains("insert into \"obdx\".\"event_competitors\"")
-                .contains("\"handler\"").contains("\"country\"").contains("\"team\"");
+                .contains("\"handler\"").contains("\"country\"").contains("\"team\"")
+                .contains("\"verified\"").contains("\"not_competing\"");
         assertThat(capturedSql.get(5)).contains("delete from \"obdx\".\"event_exercises\"");
         assertThat(capturedSql.get(6)).contains("insert into \"obdx\".\"event_exercises\"");
         assertThat(capturedSql.get(7)).contains("delete from \"obdx\".\"event_judges\"");
