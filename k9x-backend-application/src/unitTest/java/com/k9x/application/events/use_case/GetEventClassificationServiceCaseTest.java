@@ -4,6 +4,7 @@ import com.k9x.application.disciplines.obdx.port.GetObdxFederationsConfiguration
 import com.k9x.application.disciplines.use_case.dto.ConfigurationDTO;
 import com.k9x.application.disciplines.use_case.dto.ConfigurationsDTO;
 import com.k9x.application.events.obdx.use_case.GetObdxClassificationServiceCase;
+import com.k9x.application.events.obdx.use_case.dto.FetchClassificationCompetitorDTO;
 import com.k9x.application.events.obdx.use_case.dto.FetchClassificationDTO;
 import com.k9x.application.events.obdx.use_case.dto.FetchObdxClassificationDTO;
 import com.k9x.application.events.port.GetClassificationEventPersistencePort;
@@ -92,6 +93,47 @@ class GetEventClassificationServiceCaseTest {
         assertThat(result.competitionName()).isEqualTo("WC");
         assertThat(result.eventStatus()).isEqualTo("FINISHED");
         verifyNoInteractions(getObdxClassificationServiceCase, getClassificationEventPersistencePort);
+    }
+
+    @Test
+    void settles_every_competitor_of_a_finished_event() throws IOException {
+        FetchObdxClassificationDTO storedObdx = new FetchObdxClassificationDTO(5000L,
+                List.of(competitor("dog-1", "LIVE"), competitor("dog-2", "PENDING"), competitor("dog-3", "SETTLED")),
+                "AVG", List.of());
+        cacheMiss();
+        when(getEventClassificationHeaderPersistencePort.getHeader("evt-1")).thenReturn(Optional.of(header(null, FAR_PAST)));
+        when(getEventSnapshotServiceCase.getSnapshot("evt-1", "obdx")).thenReturn(Optional.of(storedObdx));
+        when(getObdxFederationsConfigurationsPort.getConfigurations()).thenReturn(List.of());
+
+        FetchClassificationDTO result = serviceCase.getClassification("evt-1");
+
+        assertThat(result.eventStatus()).isEqualTo("FINISHED");
+        assertThat(result.obdx().competitors())
+                .extracting(FetchClassificationCompetitorDTO::status)
+                .containsExactly("SETTLED", "SETTLED", "SETTLED");
+    }
+
+    @Test
+    void keeps_competitor_statuses_while_the_event_is_not_finished() throws IOException {
+        FetchObdxClassificationDTO obdx = new FetchObdxClassificationDTO(5000L,
+                List.of(competitor("dog-1", "LIVE"), competitor("dog-2", "PENDING")), "AVG", List.of());
+        cacheMiss();
+        when(getEventClassificationHeaderPersistencePort.getHeader("evt-1"))
+                .thenReturn(Optional.of(header(null, Long.MAX_VALUE)));
+        when(getEventSnapshotServiceCase.getSnapshot("evt-1", "obdx")).thenReturn(Optional.empty());
+        when(getClassificationEventPersistencePort.getEvent("evt-1")).thenReturn(Optional.of(ACTIVE_EVENT));
+        when(getObdxClassificationServiceCase.getClassification(ACTIVE_EVENT)).thenReturn(obdx);
+        when(getObdxFederationsConfigurationsPort.getConfigurations()).thenReturn(List.of());
+
+        FetchClassificationDTO result = serviceCase.getClassification("evt-1");
+
+        assertThat(result.eventStatus()).isEqualTo("STARTED");
+        assertThat(result.obdx()).isSameAs(obdx);
+    }
+
+    private static FetchClassificationCompetitorDTO competitor(String dogIdentification, String status) {
+        return new FetchClassificationCompetitorDTO(dogIdentification, "Dog", null, null, null, null, null,
+                null, null, 1, null, null, false, status, null, null, false, List.of(), List.of(), null, null);
     }
 
     @Test

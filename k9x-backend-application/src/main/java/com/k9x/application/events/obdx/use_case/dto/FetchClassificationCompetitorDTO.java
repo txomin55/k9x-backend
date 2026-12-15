@@ -13,4 +13,10 @@ public record FetchClassificationCompetitorDTO(
     public FetchClassificationCompetitorDTO {
         awards = awards == null ? List.of() : awards;
     }
+
+    public FetchClassificationCompetitorDTO withStatus(String newStatus) {
+        return new FetchClassificationCompetitorDTO(dogIdentification, dogName, breed, owner, handler, team, country,
+                startOrder, competitorNumber, position, totalScore, scoreRating, tied, newStatus, bih, reserve,
+                notCompeting, exercises, awards, qualification, rankScore);
+    }
 }

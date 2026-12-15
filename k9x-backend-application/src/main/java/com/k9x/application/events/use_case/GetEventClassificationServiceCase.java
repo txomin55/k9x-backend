@@ -19,6 +19,7 @@ import com.k9x.domain.events.aggregates.EventSnapshot;
 import com.k9x.domain.events.exceptions.EventAlreadyDeletedException;
 import com.k9x.domain.events.exceptions.EventNotFoundException;
 import com.k9x.domain.events.status.EventLifecycle;
+import com.k9x.domain.events.status.EventStatus;
 
 import java.io.IOException;
 import java.util.Map;
@@ -77,8 +78,12 @@ public class GetEventClassificationServiceCase {
         String configurationName = configNameById.getOrDefault(header.configurationId(), header.configurationId());
 
         long now = DateUtils.nowUtcMillis();
-        String status = EventLifecycle.status(header.deletedAt(), now, header.stageDateTo(),
-                () -> context.event().allCompetitorsSettled(), header::hasAnyScore).name();
+        EventStatus eventStatus = EventLifecycle.status(header.deletedAt(), now, header.stageDateTo(),
+                () -> context.event().allCompetitorsSettled(), header::hasAnyScore);
+        if (eventStatus == EventStatus.FINISHED && obdx != null) {
+            obdx = obdx.withEveryCompetitorSettled();
+        }
+        String status = eventStatus.name();
         return new FetchClassificationDTO(eventId, header.name(), status,
                 header.stageId(), header.stageName(), header.competitionName(), header.disciplineId(),
                 header.configurationId(), configurationName, scoresLastUpdate, obdx,
