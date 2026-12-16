@@ -34,7 +34,9 @@ public class GetPublicDogListServiceCase {
                         dog.country(),
                         dog.sex(),
                         dog.breed(),
-                        rank(dog.rank())))
+                        rank(dog.rank()),
+                        dog.position(),
+                        dog.tied()))
                 .toList();
 
         return PublicDogListDTO.of(items, filter, page.total());

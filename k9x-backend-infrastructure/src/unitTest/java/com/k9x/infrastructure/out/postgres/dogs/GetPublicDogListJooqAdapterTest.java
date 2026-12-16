@@ -29,7 +29,8 @@ class GetPublicDogListJooqAdapterTest {
 
     private static final Field<?>[] SELECTED = {
             Tables.DOGS.IDENTIFICATION, Tables.DOGS.NAME, Tables.DOGS.HANDLER, Tables.DOGS.COUNTRY,
-            Tables.DOGS.SEX, Tables.DOGS.BREED, RANK};
+            Tables.DOGS.SEX, Tables.DOGS.BREED, RANK,
+            GetPublicDogListJooqAdapter.POSITION, GetPublicDogListJooqAdapter.SHARING};
 
     @Test
     void selects_only_the_public_fields_plus_the_index() {
@@ -129,7 +130,8 @@ class GetPublicDogListJooqAdapterTest {
         new GetPublicDogListJooqAdapter(dsl).getDogs(new PublicDogListFilter(null, null, "ES", null, null));
 
         assertThat(capturedSql.get()).contains("\"k9x\".\"dogs\".\"country\" = ?");
-        assertThat(capturedBindings.get()).containsExactly("ES");
+        // Once for the ranking, so the place is the country's, and once for the listed dogs.
+        assertThat(capturedBindings.get()).containsExactly("ES", "ES");
     }
 
     @Test
@@ -150,7 +152,7 @@ class GetPublicDogListJooqAdapterTest {
 
         MockDataProvider provider = ctx -> {
             capturedSql.add(ctx.sql());
-            if (ctx.sql().contains("count(*)")) {
+            if (ctx.sql().startsWith("select count(*)")) {
                 Result<Record1<Integer>> count = DSL.using(SQLDialect.POSTGRES).newResult(DSL.count());
                 Record1<Integer> record = DSL.using(SQLDialect.POSTGRES).newRecord(DSL.count());
                 record.value1(137);
@@ -164,7 +166,7 @@ class GetPublicDogListJooqAdapterTest {
         PublicDogListPage page =
                 new GetPublicDogListJooqAdapter(dsl).getDogs(new PublicDogListFilter(null, null, null, 40, 20));
 
-        assertThat(capturedSql).anyMatch(sql -> sql.contains("count(*)"));
+        assertThat(capturedSql).anyMatch(sql -> sql.startsWith("select count(*)"));
         assertThat(capturedSql).anyMatch(sql -> sql.contains("offset ?") && sql.contains("fetch next ? rows only"));
         // The total is the whole match count, not the size of the returned page.
         assertThat(page.total()).isEqualTo(137);
@@ -180,7 +182,7 @@ class GetPublicDogListJooqAdapterTest {
 
         MockDataProvider provider = ctx -> {
             capturedSql.add(ctx.sql());
-            if (ctx.sql().contains("count(*)")) {
+            if (ctx.sql().startsWith("select count(*)")) {
                 Result<Record1<Integer>> count = DSL.using(SQLDialect.POSTGRES).newResult(DSL.count());
                 Record1<Integer> record = DSL.using(SQLDialect.POSTGRES).newRecord(DSL.count());
                 record.value1(0);
@@ -193,7 +195,7 @@ class GetPublicDogListJooqAdapterTest {
         DSLContext dsl = DSL.using(new MockConnection(provider), SQLDialect.POSTGRES);
         new GetPublicDogListJooqAdapter(dsl).getDogs(new PublicDogListFilter(null, null, null, 0, 20));
 
-        assertThat(capturedSql).filteredOn(sql -> sql.contains("count(*)"))
+        assertThat(capturedSql).filteredOn(sql -> sql.startsWith("select count(*)"))
                 .allMatch(sql -> !sql.contains("latest_index"));
     }
 
@@ -213,7 +215,7 @@ class GetPublicDogListJooqAdapterTest {
         new GetPublicDogListJooqAdapter(dsl).getDogs(filter());
 
         assertThat(capturedSql).hasSize(1);
-        assertThat(capturedSql.getFirst()).doesNotContain("count(*)").doesNotContain("offset");
+        assertThat(capturedSql.getFirst()).doesNotStartWith("select count(*)").doesNotContain("offset");
     }
 
     @Test
@@ -229,6 +231,8 @@ class GetPublicDogListJooqAdapterTest {
             record.set(Tables.DOGS.SEX, "MALE");
             record.set(Tables.DOGS.BREED, "BORDER_COLLIE");
             record.set(RANK, 742);
+            record.set(GetPublicDogListJooqAdapter.POSITION, 3);
+            record.set(GetPublicDogListJooqAdapter.SHARING, 1);
             result.add(record);
             return new MockResult[]{new MockResult(1, result)};
         };
@@ -246,6 +250,50 @@ class GetPublicDogListJooqAdapterTest {
         assertThat(dog.sex()).isEqualTo(Sex.MALE);
         assertThat(dog.breed()).isEqualTo("BORDER_COLLIE");
         assertThat(dog.rank()).isEqualTo(742);
+        assertThat(dog.position()).isEqualTo(3);
+        assertThat(dog.tied()).isFalse();
+    }
+
+    /**
+     * The place comes from a window over every ranked dog, so the name and handler searches cannot move it:
+     * they only narrow the outer query.
+     */
+    @Test
+    void ranks_every_indexed_dog_before_the_searches_narrow_the_list() {
+        AtomicReference<String> capturedSql = new AtomicReference<>();
+
+        DSLContext dsl = DSL.using(new MockConnection(capturing(capturedSql, null)), SQLDialect.POSTGRES);
+        new GetPublicDogListJooqAdapter(dsl).getDogs(new PublicDogListFilter("re", "an", "ES", null, null));
+
+        String sql = capturedSql.get();
+        String ranking = sql.substring(sql.indexOf("rank() over"), sql.indexOf(") as \"ranking\""));
+        assertThat(ranking)
+                .contains("rank() over (order by \"ranking_index\".\"rank\" desc)")
+                .contains("count(*) over (partition by \"ranking_index\".\"rank\")")
+                .contains("\"ranking_index\".\"rank\" is not null")
+                .contains("\"k9x\".\"dogs\".\"country\" = ?")
+                .doesNotContain(" like ");
+        assertThat(sql).contains("\"ranking\".\"identification\" = \"k9x\".\"dogs\".\"identification\"");
+    }
+
+    @Test
+    void marks_a_place_shared_with_another_dog_as_tied() {
+        MockDataProvider provider = _ -> {
+            DSLContext mockDsl = DSL.using(SQLDialect.POSTGRES);
+            Result<Record> result = mockDsl.newResult(SELECTED);
+            Record record = mockDsl.newRecord(SELECTED);
+            record.set(RANK, 512);
+            record.set(GetPublicDogListJooqAdapter.POSITION, 2);
+            record.set(GetPublicDogListJooqAdapter.SHARING, 2);
+            result.add(record);
+            return new MockResult[]{new MockResult(1, result)};
+        };
+
+        DSLContext dsl = DSL.using(new MockConnection(provider), SQLDialect.POSTGRES);
+        FetchPublicDogDTO dog = new GetPublicDogListJooqAdapter(dsl).getDogs(filter()).dogs().getFirst();
+
+        assertThat(dog.position()).isEqualTo(2);
+        assertThat(dog.tied()).isTrue();
     }
 
     /**
@@ -267,6 +315,8 @@ class GetPublicDogListJooqAdapterTest {
         PublicDogListPage page = new GetPublicDogListJooqAdapter(dsl).getDogs(filter());
 
         assertThat(page.dogs().getFirst().rank()).isNull();
+        assertThat(page.dogs().getFirst().position()).isNull();
+        assertThat(page.dogs().getFirst().tied()).isFalse();
         assertThat(page.dogs().getFirst().sex()).isNull();
     }
 

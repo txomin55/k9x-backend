@@ -15,6 +15,7 @@ import org.jooq.Record;
 import org.jooq.SelectConditionStep;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
+import org.jooq.impl.SQLDataType;
 
 import java.util.List;
 
@@ -22,6 +23,10 @@ public class GetPublicDogListJooqAdapter implements GetPublicDogListPersistenceP
 
     private static final SnapDogIndexHistory HISTORY = Tables.SNAP_DOG_INDEX_HISTORY;
     private static final String LATEST_INDEX = "latest_index";
+    private static final String RANKING_INDEX = "ranking_index";
+    private static final String RANKING = "ranking";
+    static final Field<Integer> POSITION = DSL.field(DSL.name(RANKING, "position"), SQLDataType.INTEGER);
+    static final Field<Integer> SHARING = DSL.field(DSL.name(RANKING, "sharing"), SQLDataType.INTEGER);
 
     private final DSLContext dsl;
 
@@ -31,15 +36,19 @@ public class GetPublicDogListJooqAdapter implements GetPublicDogListPersistenceP
 
     @Override
     public PublicDogListPage getDogs(PublicDogListFilter filter) {
-        Table<?> latestIndex = latestIndex();
+        Table<?> latestIndex = latestIndex(LATEST_INDEX);
         Field<Integer> rank = latestIndex.field(HISTORY.RANK);
+        Table<?> ranking = ranking(filter);
 
         SelectConditionStep<?> query = dsl.select(
                         Tables.DOGS.IDENTIFICATION, Tables.DOGS.NAME, Tables.DOGS.HANDLER, Tables.DOGS.COUNTRY, Tables.DOGS.SEX,
-                        Tables.DOGS.BREED, rank)
+                        Tables.DOGS.BREED, rank, POSITION, SHARING)
                 .from(Tables.DOGS)
                 .leftJoin(latestIndex)
                 .on(latestIndex.field(HISTORY.DOG_IDENTIFICATION).eq(Tables.DOGS.IDENTIFICATION))
+                .leftJoin(ranking)
+                .on(DSL.field(DSL.name(RANKING, Tables.DOGS.IDENTIFICATION.getName()), String.class)
+                        .eq(Tables.DOGS.IDENTIFICATION))
                 .where(Tables.DOGS.DELETED_AT.isNull())
                 .and(nameSearch(filter))
                 .and(handlerSearch(filter))
@@ -71,12 +80,34 @@ public class GetPublicDogListJooqAdapter implements GetPublicDogListPersistenceP
      * It is joined as a derived table rather than filtered in the {@code WHERE} so a dog that has never
      * competed still shows up, with no index.
      */
-    private Table<?> latestIndex() {
+    private Table<?> latestIndex(String alias) {
         return dsl.select(HISTORY.DOG_IDENTIFICATION, HISTORY.RANK)
                 .distinctOn(HISTORY.DOG_IDENTIFICATION)
                 .from(HISTORY)
                 .orderBy(HISTORY.DOG_IDENTIFICATION, HISTORY.APPLYING_TIMESTAMP.desc())
-                .asTable(LATEST_INDEX);
+                .asTable(alias);
+    }
+
+    /**
+     * Each ranked dog's place, best index first, with ties sharing it and the next place skipping (1, 2, 2, 4).
+     * The ranking is world-wide, or the country's when the list is filtered by one; the name and handler
+     * searches are left out on purpose, so finding a dog by name shows its real place rather than 1.
+     * Dogs with no index are not ranked and get no place.
+     */
+    private Table<?> ranking(PublicDogListFilter filter) {
+        Table<?> rankingIndex = latestIndex(RANKING_INDEX);
+        Field<Integer> rank = rankingIndex.field(HISTORY.RANK);
+        return dsl.select(
+                        Tables.DOGS.IDENTIFICATION,
+                        DSL.rank().over(DSL.orderBy(rank.desc())).as(POSITION.getName()),
+                        DSL.count().over(DSL.partitionBy(rank)).as(SHARING.getName()))
+                .from(Tables.DOGS)
+                .join(rankingIndex)
+                .on(rankingIndex.field(HISTORY.DOG_IDENTIFICATION).eq(Tables.DOGS.IDENTIFICATION))
+                .where(Tables.DOGS.DELETED_AT.isNull())
+                .and(rank.isNotNull())
+                .and(country(filter))
+                .asTable(RANKING);
     }
 
     /**
@@ -111,6 +142,7 @@ public class GetPublicDogListJooqAdapter implements GetPublicDogListPersistenceP
 
     private static FetchPublicDogDTO toDog(Record record, Field<Integer> rank) {
         String sex = record.get(Tables.DOGS.SEX);
+        Integer sharing = record.get(SHARING);
         return new FetchPublicDogDTO(
                 record.get(Tables.DOGS.IDENTIFICATION),
                 record.get(Tables.DOGS.NAME),
@@ -118,6 +150,8 @@ public class GetPublicDogListJooqAdapter implements GetPublicDogListPersistenceP
                 record.get(Tables.DOGS.COUNTRY),
                 sex == null ? null : Sex.valueOf(sex),
                 record.get(Tables.DOGS.BREED),
-                record.get(rank));
+                record.get(rank),
+                record.get(POSITION),
+                sharing != null && sharing > 1);
     }
 }

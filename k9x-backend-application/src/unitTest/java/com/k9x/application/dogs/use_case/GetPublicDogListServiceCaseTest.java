@@ -50,7 +50,8 @@ class GetPublicDogListServiceCaseTest {
     }
 
     private FetchPublicDogDTO dog(Integer rank) {
-        return new FetchPublicDogDTO("981098106001010", "Rex", "Ana", "ES", Sex.MALE, "BORDER_COLLIE", rank);
+        return new FetchPublicDogDTO("981098106001010", "Rex", "Ana", "ES", Sex.MALE, "BORDER_COLLIE", rank,
+                rank == null ? null : 4, rank != null);
     }
 
     @Test
@@ -67,6 +68,8 @@ class GetPublicDogListServiceCaseTest {
         assertThat(dogs.items().getFirst().sex()).isEqualTo(Sex.MALE);
         assertThat(dogs.items().getFirst().breed()).isEqualTo("BORDER_COLLIE");
         assertThat(dogs.items().getFirst().rank()).isEqualTo("742");
+        assertThat(dogs.items().getFirst().position()).isEqualTo(4);
+        assertThat(dogs.items().getFirst().tied()).isTrue();
     }
 
     @Test

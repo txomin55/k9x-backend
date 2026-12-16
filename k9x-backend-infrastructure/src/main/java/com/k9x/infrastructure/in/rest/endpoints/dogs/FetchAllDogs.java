@@ -39,7 +39,9 @@ public class FetchAllDogs implements DogsFetchAllApiDelegate {
                         referenceNames.country(dog.country()),
                         dog.sex() == null ? null : dog.sex().name(),
                         referenceNames.breed(dog.breed()),
-                        dog.rank()))
+                        dog.rank(),
+                        dog.position(),
+                        dog.tied()))
                 .toList();
         return ResponseEntity.ok(
                 new PublicDogListResponseDTO(mapped, dogs.page(), dogs.size(), dogs.total(), dogs.totalPages()));
