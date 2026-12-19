@@ -117,10 +117,11 @@ The login flow uses a Google ID token (OIDC) and then issues a backend JWT:
 
 ## Security filter (JWT token validation)
 
-The `Auth` filter protects all `/api/**` routes and expects a `Bearer` token in
-the `Authorization` header:
+The `Auth` filter protects all `/secured/**` routes and expects a `Bearer` token in
+the `Authorization` header (on public routes a token is resolved if present, never demanded):
 
-- The filter parses the JWT using the `AuthorizationExtractor`.
+- The token is checked by `TokenUserResolver`, shared with the `Maintenance` filter.
+- It parses the JWT using the `AuthorizationExtractor`.
 - It validates the token against the Caffeine cache:
     - The cache stores the latest JWT per user email.
     - If the cached token does not exist, or the token data (subject, issuer,
@@ -138,6 +139,32 @@ The JWT cache is a Caffeine in-memory cache configured in
   starts at `0`.
 - The new JWT replaces the cached entry. This makes old tokens invalid because
   the filter enforces that the cached token `version` matches the token `version`.
+
+Filter order: `Cors` → `Maintenance` → `Auth`.
+
+## Operator endpoints (support account)
+
+Hand-written `@RestController`s, deliberately **not** in the OAS definition. Only the support account
+(`AuthAssertions.SUPPORT_EMAIL`) may call the `/secured/admin/...` ones; any other valid token gets a 403. The ETL
+drives a production load with them (`k9x-etl/obdx/etl/backend.py`).
+
+| Endpoint | Answer |
+|---|---|
+| `GET /maintenance` (no token) | 200 `{"on": boolean, "since": epoch ms or null}` |
+| `PUT /secured/admin/maintenance` `{"on": boolean}` | 200, same shape as `GET`. Idempotent: turning on what is on keeps `since` |
+| `POST /secured/admin/crons?cron=snapshots\|dog-rank-history` | 202 `{"cron", "run", "state": "running"}`; 409 `{"error": "already running", "run"}` if that cron is still running; 400 for an unknown cron |
+| `GET /secured/admin/crons/{run}` | 200 `{"cron", "run", "state": "running"\|"done"\|"failed", "written", "error", "started", "ended"}`; 404 for an unknown run |
+
+**Maintenance.** The flag is the single row of `k9x.maintenance`, so it survives restarts. While it is on, the
+`Maintenance` filter answers every request but the support account's (recognised from its token, public endpoints
+included) with 503 `{"error": "maintenance", "on": true}`. Never blocked: `OPTIONS`, `GET /maintenance`, `/login`,
+`/refresh`, `/secured/logout` (so support can log in) and `/actuator/**` (Fly's health check). The filter reads the
+flag through `MaintenanceCacheAdapter`, a 5-second cache that a `PUT` on the same machine refreshes at once.
+
+**Crons.** The run executes on a virtual thread and the `POST` answers at once: a synchronous call was cut by the
+platform proxy on long jobs. Runs live in memory (`CronRunsInMemoryAdapter`), which holds because exactly one
+machine serves requests (Fly `--ha=false`, one Render instance); a restart forgets them. The `@Scheduled` runs
+(`EventSnapshotScheduler`, `DogRankScheduler`) do not go through this.
 
 ## CORS
 

@@ -204,11 +204,12 @@ Endpoint beans receive their service case and `UserInfoDTO` beans as constructor
 
 ## Database Schema
 
-- Flyway script: `k9x-backend-infrastructure/src/main/resources/db/schema/V1__create_mvp_db.sql`
+- Flyway scripts: `k9x-backend-infrastructure/src/main/resources/db/schema/` (`V1__create_mvp_db.sql`, then one file per later change)
 - Soft deletes: every table has `deleted_at BIGINT` (nullable — `NULL` = active).
 - Timestamps (`created_at`, `last_update`, `deleted_at`) are stored as epoch milliseconds (`BIGINT`).
 - jOOQ classes are generated from the DDL at build time.
 - **Important**: the jOOQ generated classes may contain columns (e.g. `created_at`) that were removed from the DDL in a later migration. Always check the DDL before setting fields in adapters — never trust the generated class alone.
+- Schema changes go in a **new versioned migration** (`V2__maintenance.sql`, `V3__…`), never by editing an applied one: `FlywayConfiguration` runs `migrate` at startup, applies the new ones on deploy and validates the old ones, so editing `V1` makes a database that already has it refuse to boot ("Migration checksum mismatch for version 1"). jOOQ's codegen reads the whole folder in Flyway order, and the native image lists `db/schema/*`, so a new file needs nothing else.
 
 ---
 
@@ -246,6 +247,8 @@ Use `MockConnection` / `MockDataProvider` — no real database, no Spring contex
 
 - `DateUtils.nowUtcMillis()` — always use this for timestamps, never `System.currentTimeMillis()` directly.
 - `UserInfoDTO` — carries `getEmail()` and `isOrganizer()` for the authenticated user; injected into every secured endpoint.
+- `AuthAssertions.SUPPORT_EMAIL` / `isSupport(email)` / `assertSupport(email)` — the support account, written in one place. `assertSupport` throws `ForbiddenResourceException` (403).
+- Operator endpoints (`/maintenance`, `/secured/admin/...`) are hand-written `@RestController`s, not in the OAS definition; see README "Operator endpoints".
 
 ---
 

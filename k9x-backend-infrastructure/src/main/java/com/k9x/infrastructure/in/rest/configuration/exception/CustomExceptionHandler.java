@@ -5,6 +5,7 @@ import com.k9x.application.dogs.exceptions.DogOriginAlreadyExistsException;
 import com.k9x.domain.disciplines.exceptions.DisciplineConfigurationMalformedException;
 import com.k9x.domain.exceptions.DomainException;
 import com.k9x.domain.exceptions.NotFoundResourceException;
+import com.k9x.domain.exceptions.ForbiddenResourceException;
 import com.k9x.domain.exceptions.UnauthorizedResourceException;
 import com.k9x.infrastructure.in.rest.configuration.exception.error.CustomError;
 import org.slf4j.Logger;
@@ -61,6 +62,16 @@ public class CustomExceptionHandler extends ResponseEntityExceptionHandler {
         CustomError error = new CustomError(
                 messageSource.getMessage(ex.getId(), ex.getArgs(), locale), HttpStatus.UNAUTHORIZED.value());
         return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
+    }
+
+    @ExceptionHandler(ForbiddenResourceException.class)
+    @ResponseBody
+    final ResponseEntity<CustomError> handleForbiddenResourceException(ForbiddenResourceException ex, Locale locale) {
+
+        log.warn("Forbidden resource [{}] args={}", ex.getId(), ex.getArgs());
+        CustomError error = new CustomError(
+                messageSource.getMessage(ex.getId(), ex.getArgs(), locale), HttpStatus.FORBIDDEN.value());
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
     }
 
     @ExceptionHandler(DisciplineConfigurationMalformedException.class)

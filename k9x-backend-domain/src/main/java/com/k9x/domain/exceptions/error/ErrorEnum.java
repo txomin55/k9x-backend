@@ -3,6 +3,7 @@ package com.k9x.domain.exceptions.error;
 public enum ErrorEnum {
 
     UNAUTHORIZED_RESOURCE_ERROR("error.unauthorized_resource"),
+    FORBIDDEN_RESOURCE_ERROR("error.forbidden_resource"),
     NO_OWNER_WHEN_NO_ORGANIZER("error.no_owner_when_no_organizer"),
     JUDGE_NOT_FOUND("error.judge_not_found"),
     JUDGE_ALREADY_DELETED("error.judge_already_deleted"),
@@ -67,7 +68,9 @@ public enum ErrorEnum {
     RANKING_EVENTS_REQUIRED("error.ranking_events_required"),
     RANKING_DUPLICATE_EVENT("error.ranking_duplicate_event"),
     RANKING_EVENT_NOT_AVAILABLE("error.ranking_event_not_available"),
-    RANKING_INCLUDED_COUNT_REQUIRED("error.ranking_included_count_required");
+    RANKING_INCLUDED_COUNT_REQUIRED("error.ranking_included_count_required"),
+    CRON_ALREADY_RUNNING("error.cron_already_running"),
+    CRON_RUN_NOT_FOUND("error.cron_run_not_found");
 
     private final String id;
 

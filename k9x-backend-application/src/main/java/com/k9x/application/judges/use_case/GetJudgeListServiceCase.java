@@ -14,7 +14,6 @@ import java.util.regex.Pattern;
  */
 public class GetJudgeListServiceCase {
 
-    static final String SUPPORT_EMAIL = "k9x.support@gmail.com";
     private static final Pattern UNKNOWN_JUDGE = Pattern.compile("^UNKNOWN(?:_\\d+)?$", Pattern.CASE_INSENSITIVE);
 
     private final GetJudgeListPersistencePort getJudgeListPersistencePort;
@@ -26,7 +25,7 @@ public class GetJudgeListServiceCase {
     public List<JudgeDTO> getJudges(String userId, boolean organizer, boolean created, String country) {
         AuthAssertions.assertOrganizer(organizer, userId);
         String creator = created ? userId : null;
-        boolean support = SUPPORT_EMAIL.equalsIgnoreCase(userId);
+        boolean support = AuthAssertions.isSupport(userId);
         return getJudgeListPersistencePort.getJudges(creator, blankToNull(country)).stream()
                 .filter(judge -> support || !isUnknownJudge(judge.getId()))
                 .map(judge -> new JudgeDTO(judge.getId(), judge.getName(), judge.getCountry()))
