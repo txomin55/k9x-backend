@@ -68,8 +68,18 @@ class MaintenanceTest {
         assertThat(passes("GET", "/dogs", USER_TOKEN)).isFalse();
         assertThat(passes("GET", "/secured/user", USER_TOKEN)).isFalse();
         assertThat(passes("PUT", "/secured/admin/maintenance", USER_TOKEN)).isFalse();
-        assertThat(passes("GET", "/secured/events", "Bearer stale")).isFalse();
         assertThat(passes("GET", "/secured/events", null)).isFalse();
+        assertThat(passes("GET", "/dogs", "Bearer stale")).isFalse();
+    }
+
+    @Test
+    void while_on_an_unrecognised_token_on_a_secured_path_goes_on_to_auth_for_its_401() throws Exception {
+        // After a deploy the token cache is empty: support's token is unknown until the frontend refreshes it,
+        // and only Auth's 401 makes it refresh.
+        since = 1L;
+
+        assertThat(passes("GET", "/secured/user", "Bearer stale")).isTrue();
+        assertThat(passes("GET", "/secured/events", "Bearer stale")).isTrue();
     }
 
     @Test

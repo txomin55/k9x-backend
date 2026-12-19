@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -25,8 +26,13 @@ import java.util.Set;
  * way {@code Auth} does it.
  *
  * <p>Runs after {@code Cors} (so the browser can read the 503, and a preflight never gets here) and before
- * {@code Auth} (so an anonymous or stale-token request to {@code /secured/} gets the 503, not a 401 that would send
- * the frontend to log in). Never blocked: {@link #isExempt}.
+ * {@code Auth} (so an anonymous request to {@code /secured/} gets the 503, not a 401 that would send the frontend to
+ * log in). Never blocked: {@link #isExempt}.
+ *
+ * <p>A request to {@code /secured/} that carries a token this machine does not recognise (expired, or issued before
+ * a restart emptied the token cache) is let through to {@code Auth}, which answers 401: that 401 is what makes the
+ * frontend refresh its token, and only with a fresh one can the support account be told apart. Answering 503 there
+ * left support locked out after every deploy.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -56,9 +62,14 @@ public class Maintenance implements Filter {
             chain.doFilter(req, res);
             return;
         }
-        String email = tokenUserResolver.resolve(request.getHeader(Auth.AUTHORIZATION_HEADER))
-                .map(UserInfoDTO::getEmail)
-                .orElse(null);
+        String authorization = request.getHeader(Auth.AUTHORIZATION_HEADER);
+        Optional<UserInfoDTO> user = tokenUserResolver.resolve(authorization);
+        if (user.isEmpty() && authorization != null && !authorization.isBlank()
+                && request.getRequestURI().startsWith("/secured/")) {
+            chain.doFilter(req, res);
+            return;
+        }
+        String email = user.map(UserInfoDTO::getEmail).orElse(null);
         if (!getMaintenanceServiceCase.blocks(email)) {
             chain.doFilter(req, res);
             return;
