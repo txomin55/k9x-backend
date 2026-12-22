@@ -24,6 +24,8 @@ Any change meets all of this, besides the acceptance criteria of its issue:
 - [ ] Business rules are in the domain, and each layer only knows the ones inside it.
 - [ ] Writes go through the aggregate. Reads use a projection and load no aggregate.
 - [ ] The database reads are stated on the issue, and nothing in "Tell the user" below was left unsaid.
+- [ ] The API stays backward compatible: a replaced field is still sent next to the new one until the
+      frontend that uses the new one is published. See "Expand and contract" in `k9x-oas-definition`.
 - [ ] New rules have domain or service case tests, and new queries have adapter tests.
 - [ ] A schema change is a new migration, and `k9x-etl` was checked for writes to those tables.
 - [ ] A new resource file, or a type serialized by hand, is declared in `NativeImageHintsConfiguration`:
