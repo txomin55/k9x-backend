@@ -13,6 +13,9 @@ make verify   # ./gradlew check: compiles the four modules and runs every unit t
 
 Tests live in `src/unitTest`, not `src/test`.
 
+When the task also changes the contract, run `make stubs-local` in `k9x-oas-definition` first and then
+`make verify LOCAL_STUBS=1` here. Without it, the build uses the published stubs.
+
 ## Definition of done
 
 Any change meets all of this, besides the acceptance criteria of its issue:
