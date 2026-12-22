@@ -27,6 +27,17 @@ public record CompetitionExtraction(String extractionId, String url, Long extrac
      */
     public static final CompetitionExtraction UNKNOWN = new CompetitionExtraction(null, null, null, null, false, null);
 
+    /**
+     * The provenance to surface for a competition of that source: {@code null} for one created through the app,
+     * and for an EXTRACTION one its metadata, or {@link #UNKNOWN} when it has no metadata row.
+     */
+    public static CompetitionExtraction surfaced(CompetitionSource source, CompetitionExtraction metadata) {
+        if (source != CompetitionSource.EXTRACTION) {
+            return null;
+        }
+        return metadata == null ? UNKNOWN : metadata;
+    }
+
     /** First token of {@code type}, or {@code null} when there is no type at all. */
     public String typeToken() {
         if (type == null || type.isBlank()) {
