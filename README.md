@@ -160,6 +160,8 @@ drives a production load with them (`k9x-etl/obdx/etl/backend.py`).
 included) with 503 `{"error": "maintenance", "on": true}`. Never blocked: `OPTIONS`, `GET /maintenance`, `/login`,
 `/refresh`, `/secured/logout` (so support can log in) and `/actuator/**` (Fly's health check). The filter reads the
 flag through `MaintenanceCacheAdapter`, a 5-second cache that a `PUT` on the same machine refreshes at once.
+Turning it off also empties the 1-hour cache of `GET /extractions` (`ExtractionLogCacheAdapter`), so what a load
+brought is listed right away.
 
 **Crons.** The run executes on a virtual thread and the `POST` answers at once: a synchronous call was cut by the
 platform proxy on long jobs. Runs live in memory (`CronRunsInMemoryAdapter`), which holds because exactly one
