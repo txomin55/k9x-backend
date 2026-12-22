@@ -37,6 +37,7 @@ public class FetchDog implements DogsFetchOneApiDelegate {
                 dog.sex() == null ? null : dog.sex().name(),
                 dog.withersCm(),
                 dog.threeFciGenerationsConfirmed(),
-                dog.lastUpdate()));
+                dog.lastUpdate(),
+                dog.owner()));
     }
 }

@@ -61,14 +61,31 @@ class GetPublicDogServiceCaseTest {
         assertThat(dog.lastUpdate()).isEqualTo(2_000L);
     }
 
+    @Test
+    void returns_the_owner_of_the_dog() {
+        when(getDogPersistencePort.getDog(REX.identification())).thenReturn(REX);
+
+        assertThat(serviceCase.getDog(REX.identification()).owner()).isEqualTo("owner@k9x.com");
+    }
+
+    /** The clients store {@code ""} for an owner left empty: that dog has no owner, so it can be claimed. */
+    @Test
+    void gives_no_owner_when_the_stored_one_is_blank() {
+        Dog ownerless = new Dog("981098106001011", null, null, "BORDER_COLLIE", "Luna", null, "", null,
+                "creator@k9x.com", "ES", "", null, null, null, 2_000L, 1_000L, null);
+        when(getDogPersistencePort.getDog(ownerless.identification())).thenReturn(ownerless);
+
+        assertThat(serviceCase.getDog(ownerless.identification()).owner()).isNull();
+    }
+
     /**
-     * The owner, the creator and the creation date say something about the app's users rather than about
-     * the dog, so no anonymous reader gets to see them: the DTO has nowhere to carry them.
+     * The creator and the creation date say something about the app's users rather than about the dog, so
+     * no anonymous reader gets to see them: the DTO has nowhere to carry them.
      */
     @Test
-    void exposes_neither_the_owner_nor_the_creator_nor_the_creation_date() {
+    void exposes_neither_the_creator_nor_the_creation_date() {
         assertThat(PublicDogDetailDTO.class.getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
-                .doesNotContain("owner", "creator", "createdAt", "deletedAt");
+                .doesNotContain("creator", "createdAt", "deletedAt");
     }
 }
