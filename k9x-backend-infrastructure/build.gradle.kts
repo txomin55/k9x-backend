@@ -103,3 +103,11 @@ repositories {
         }
     }
 }
+
+// EveryEndpointIsDocumentedTest reads the endpoint guide. Without this, Gradle takes the result from the last run when
+// only the guide has changed.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootProject.file("docs/endpoints"))
+        .withPropertyName("endpointGuide")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
