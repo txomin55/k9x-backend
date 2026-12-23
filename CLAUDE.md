@@ -1,5 +1,10 @@
 # k9x-backend guide
 
+> **Must:** if you touch a use case, its endpoint or a rule it applies, update its section in
+> [`docs/endpoints/`](docs/endpoints/README.md) in the same commit. Read the whole section again, not only the line that
+> changed. The work is not done without it. `make verify` checks part of it, and the summary on the issue says which
+> sections were updated or, if none, why.
+
 ## Scope
 
 The K9X API: business rules, persistence, scheduled jobs and push notifications. The API's shape is not
@@ -21,6 +26,7 @@ When the task also changes the contract, run `make stubs-local` in `k9x-oas-defi
 Any change meets all of this, besides the acceptance criteria of its issue:
 
 - [ ] `make verify` passes.
+- [ ] The sections of `docs/endpoints/` that the change affects are updated, and what they say is true.
 - [ ] Business rules are in the domain, and each layer only knows the ones inside it.
 - [ ] Writes go through the aggregate. Reads use a projection and load no aggregate.
 - [ ] The database reads are stated on the issue, and nothing in "Tell the user" below was left unsaid.
