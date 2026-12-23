@@ -19,6 +19,14 @@ allprojects {
     }
 
     repositories {
+        // -PlocalStubs: take the API stubs from ~/.m2, where `make stubs-local` in k9x-oas-definition leaves them, to
+        // build against a contract that is not published yet. Without it nothing is read from ~/.m2.
+        if (providers.gradleProperty("localStubs").isPresent) {
+            exclusiveContent {
+                forRepository { mavenLocal() }
+                filter { includeModule("com.k9x", "oas-definition-stubs") }
+            }
+        }
         mavenCentral()
         maven {
             url = uri("https://repo.spring.io/milestone")

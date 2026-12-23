@@ -1,204 +1,157 @@
-# Conventions & Architecture Guide
+# k9x-backend guide
 
-## Hexagonal Architecture — Layer Overview
+## Scope
+
+The K9X API: business rules, persistence, scheduled jobs and push notifications. The API's shape is not
+decided here: it comes from `k9x-oas-definition`, as generated `*ApiDelegate` interfaces.
+
+## Validate
+
+```bash
+make verify   # ./gradlew check: compiles the four modules and runs every unit test
+```
+
+Tests live in `src/unitTest`, not `src/test`.
+
+When the task also changes the contract, run `make stubs-local` in `k9x-oas-definition` first and then
+`make verify LOCAL_STUBS=1` here. Without it, the build uses the published stubs.
+
+## Definition of done
+
+Any change meets all of this, besides the acceptance criteria of its issue:
+
+- [ ] `make verify` passes.
+- [ ] Business rules are in the domain, and each layer only knows the ones inside it.
+- [ ] Writes go through the aggregate. Reads use a projection and load no aggregate.
+- [ ] The database reads are stated on the issue, and nothing in "Tell the user" below was left unsaid.
+- [ ] The API stays backward compatible: a replaced field is still sent next to the new one until the
+      frontend that uses the new one is published. See "Expand and contract" in `k9x-oas-definition`.
+- [ ] New rules have domain or service case tests, and new queries have adapter tests.
+- [ ] A schema change is a new migration, and `k9x-etl` was checked for writes to those tables.
+- [ ] A new resource file, or a type serialized by hand, is declared in `NativeImageHintsConfiguration`:
+      otherwise it only fails once deployed.
+
+## Never
+
+- Deploy, push, or start a workflow.
+- Read or print `.env*` (except `.env.example`) or `gradle.properties`.
+- Run with the `local-remote` profile: it uses the remote database.
+- Edit an applied migration.
+
+---
+
+## Architecture: hexagonal and DDD
 
 ```
 domain  ←  application  ←  infrastructure  ←  loader
 ```
 
-| Module | Gradle artifact | Responsibility |
-|---|---|---|
-| `k9x-backend-domain` | domain | Aggregates, domain exceptions, enums |
-| `k9x-backend-application` | application | Ports, service cases, commands, DTOs, payloads |
-| `k9x-backend-infrastructure` | infrastructure | jOOQ adapters, REST endpoints, Spring configuration stubs |
-| `k9x-backend-loader` | loader | Spring Boot entry point, `@Bean` wiring |
+| Module | Holds |
+|---|---|
+| `k9x-backend-domain` | Aggregates, value objects, lifecycle rules, domain exceptions. Plain Java: no dependencies |
+| `k9x-backend-application` | Service cases, ports, commands, DTOs, payloads. No Spring, jOOQ or HTTP |
+| `k9x-backend-infrastructure` | REST endpoints, schedulers, jOOQ and cache adapters, and their adapter `@Configuration` |
+| `k9x-backend-loader` | Spring Boot entry point, and the wiring of service cases and endpoints |
 
-Dependencies only flow inward. Infrastructure depends on application; application depends on domain.
+Dependencies only flow inward. Endpoints call a service case, never a port or an adapter.
+
+### Writes: through the aggregate
+
+1. The service case implements `TransactionalUseCase`, so all its writes commit or roll back together.
+2. It loads the snapshot through a port and wraps it: `CompetitionAggregate.of(...)`.
+3. It calls one method of the aggregate, which checks the invariants and records a `CompetitionChange`.
+4. It hands the aggregate to `SaveCompetitionPersistencePort`, whose adapter writes only those changes.
+
+```java
+CompetitionAggregate competition = CompetitionAggregate.of(getCompetitionPersistencePort.getCompetition(id));
+competition.update(new CompetitionUpdateData(...), userId, DateUtils.nowUtcMillis());
+saveCompetitionPersistencePort.save(competition);
+```
+
+- `CompetitionAggregate` is the root for competitions, stages, events, enrolments, scores and cards. A
+  new rule about them is a method there, not an `if` in the service case.
+- Dogs, judges and rankings are small aggregates of their own, saved through ports that take a payload.
+- A payload is a `record` in `port.payload` with a `static from(command)`. The service case never builds
+  it field by field.
+
+### Reads: through a projection
+
+A read never loads an aggregate. `CompetitionSnapshot` brings every competitor, exercise and score of
+the competition, and reading them for a list once pushed Supabase over its quota.
+
+- The port returns a `record` with only the columns that the answer needs, such as
+  `FetchCompetitionListRowDTO`. Counts and existence checks are done in SQL.
+- The rules are still the domain's: `CompetitionLifecycle`, `StageLifecycle` and `EventLifecycle` work out
+  a status from those few facts, without an aggregate.
+- Value types of the domain, such as `Sex` or `CompetitionExtraction`, are fine in a projection.
+- Example to copy: `GetCompetitionListServiceCase` and `GetCompetitionListJooqAdapter`.
+
+`ReadsDoNotLoadAggregatesTest` enforces it. Its `KNOWN_DEBT` lists the reads from before the rule: never
+add to it, and remove an entry when you fix it.
+
+### Database reads
+
+Supabase limits how much data leaves the database, so what a change reads is part of its design.
+
+- Every query is bounded by ids, a page or a filter. Nothing grows with the whole table.
+- Select columns, not whole rows, and never run a query per item of a list.
+- A public endpoint that always answers the same is cached, and whatever changes its data empties the
+  cache. Example: `ExtractionLogCacheAdapter` and `ExtractionLogEvictingUpdateMaintenanceAdapter`.
+
+State it in the spec, and again when handing the work over:
+
+> **Database reads:** tables, rows per request, how often it is called, and whether it is cached.
+
+**Tell the user** before building, with the `db-reads` label on the issue and a less costly alternative,
+and wait for an answer, when a change:
+
+- reads more than about 1,000 rows in one request,
+- reads an amount that grows with the total data,
+- loads an aggregate to answer a read,
+- runs a query per item, or
+- adds a job or a polling endpoint that reads the database.
+
+If you find one of these in existing code, report it too. Do not fix it inside another task.
 
 ---
 
-## Domain Layer (`k9x-backend-domain`)
+## Recipe: a new endpoint
 
-### Aggregates
+The files behind "update a competition", in the order to write them:
 
-Each aggregate is a `record` under `com.k9x.domain.aggregates.<entity>`:
+| Step | File |
+|---|---|
+| Rule | `CompetitionAggregate.update` and the `CompetitionUpdated` change, in the domain |
+| Command | `application/competitions/use_case/command/UpdateCompetitionCommand` |
+| Service case | `application/competitions/use_case/UpdateCompetitionServiceCase` |
+| Port | `application/competitions/port/SaveCompetitionPersistencePort` |
+| Adapter | `infrastructure/out/postgres/competitions/SaveCompetitionJooqAdapter` |
+| Endpoint | `infrastructure/in/rest/endpoints/secured/competitions/UpdateCompetition` |
+| Adapter wiring | `infrastructure/configuration/postgres/CompetitionJooqAdapterConfiguration` |
+| Service case wiring | `configuration/secured/competitions/SecuredCompetitionUseCaseConfiguration`, in the loader |
+| Endpoint wiring | `configuration/secured/competitions/SecuredCompetitionsEndpointConfiguration`, in the loader |
+| Tests | `UpdateCompetitionServiceCaseTest` and `SaveCompetitionJooqAdapterTest` |
 
-```java
-public record Competition(String id, String name, String creator,
-                          Long createdAt, Long lastUpdate, Long deletedAt) {}
-```
+An endpoint implements the generated delegate, turns the body into a command and calls the service case.
+The user comes from `UserInfoDTO`, never from the request.
 
-Soft deletes: `deletedAt` is `Long`, `null` means the record is active.
-
-### Enums
-
-Domain enums live in the aggregate package:
-
-```java
-// com.k9x.domain.aggregates.competitions.CompetitionStatus
-public enum CompetitionStatus { ACTIVE }
-```
-
-Status fields that are **computed** (not stored in DB) are resolved in the service case layer, not in the adapter.
-
-### Exceptions
-
-```
-com.k9x.domain.exceptions.UnauthorizedResourceException
-```
-
----
-
-## Application Layer (`k9x-backend-application`)
-
-### Package Structure (per entity)
+### Where each class goes
 
 ```
 com.k9x.application.<entity>/
-  exceptions/         — XxxNotFoundException, XxxAlreadyDeletedException
-  port/
-    GetXxxPersistencePort.java
-    CreateXxxPersistencePort.java
-    UpdateXxxPersistencePort.java
-    DeleteXxxPersistencePort.java
-    payload/
-      UpdateXxxPersistencePayload.java   ← persistence write payload
-  use_case/
-    GetXxxServiceCase.java
-    CreateXxxServiceCase.java
-    UpdateXxxServiceCase.java
-    DeleteXxxServiceCase.java
-    command/
-      UpdateXxxCommand.java              ← inbound mutation command
-    dto/
-      XxxDTO.java                        ← read model / return type
+  port/                 XxxPersistencePort       one interface per operation
+  port/payload/         XxxPersistencePayload    what a write port takes
+  use_case/             XxxServiceCase
+  use_case/command/     XxxCommand               what a write receives
+  use_case/dto/         FetchXxxDTO              what a read returns
 ```
 
-> **Rule**: commands go in `use_case.command`, DTOs go in `use_case.dto`, persistence payloads go in `port.payload`. Never put these directly in the `use_case` or `port` package root.
+### jOOQ adapters
 
-### Ports
-
-Ports are plain Java interfaces. Update ports accept a payload object, never individual fields:
-
-```java
-public interface UpdateCompetitionPersistencePort {
-    void updateCompetition(String id, UpdateCompetitionPersistencePayload payload);
-}
-```
-
-### Persistence Payloads (`port.payload`)
-
-Each payload is a `record` with a `static from(...)` factory that takes the command (and extra dependencies like geo coordinates) and stamps `DateUtils.nowUtcMillis()` as `lastUpdate`. The service case never constructs the payload inline — it always calls the factory:
-
-```java
-// port/payload/UpdateCompetitionPersistencePayload.java
-public record UpdateCompetitionPersistencePayload(String name, String description,
-        String country, String address, Double coordAlt, Double coordLong, long lastUpdate) {
-
-    public static UpdateCompetitionPersistencePayload from(UpdateCompetitionCommand command, Coordinates coordinates) {
-        return new UpdateCompetitionPersistencePayload(
-                command.name(), command.description(), command.country(), command.address(),
-                coordinates.coordAlt(), coordinates.coordLong(), DateUtils.nowUtcMillis());
-    }
-}
-```
-
-Service case call site:
-```java
-updateCompetitionPersistencePort.updateCompetition(id, UpdateCompetitionPersistencePayload.from(command, coordinates));
-```
-
-### Service Cases
-
-Validation order:
-1. `assertOrganizer(organizer)` — always first when the operation is organizer-only
-2. Fetch the aggregate from the persistence port
-3. `assertXxxValidations(entity, userId)` — null check → deleted check → creator check
-4. (if needed) Fetch related aggregate and assert it too
-5. Call the port with `XxxPersistencePayload.from(...)`
-
-```java
-public void updateCompetition(String id, UpdateCompetitionCommand command, String userId, boolean organizer) {
-    assertOrganizer(organizer);
-    Competition competition = getCompetitionPersistencePort.getCompetition(id);
-    assertCompetitionValidations(competition, userId);
-    Coordinates coordinates = geoCoordinatesPort.getCoordinates(command.address());
-    updateCompetitionPersistencePort.updateCompetition(id, UpdateCompetitionPersistencePayload.from(command, coordinates));
-}
-```
-
-### Read DTOs (`use_case.dto`)
-
-Returned by `GetXxx` service cases. Fields that are computed (e.g. `status`) are set in the service case, not by the adapter:
-
-```java
-// GetCompetitionListServiceCase maps each competition and sets status = CompetitionStatus.ACTIVE.name()
-```
-
-The persistence port for list reads returns a `List<FetchXxxDTO>` with the computed field as `null`; the service case fills it in.
-
----
-
-## Infrastructure Layer (`k9x-backend-infrastructure`)
-
-### jOOQ Adapters
-
-One adapter class per port, named `XxxJooqAdapter`. Located under `com.k9x.infrastructure.out.persistence.<entity>`.
-
-- Use `DSLContext` injected via constructor.
-- Soft-delete filter: `WHERE deleted_at IS NULL`.
-- For list queries with a LEFT JOIN (e.g. competitions + stages): filter the main table in `WHERE`, the joined table's `deleted_at` in the `ON` clause (not `WHERE`) to avoid dropping parent rows that have no active children.
-- Deduplication pattern for JOIN results:
-
-```java
-LinkedHashMap<String, FetchCompetitionDTO> map = new LinkedHashMap<>();
-result.forEach(r -> {
-    map.putIfAbsent(r.get(COMPETITIONS.ID), new FetchCompetitionDTO(..., new ArrayList<>(), null));
-    if (r.get(STAGES.ID) != null) {
-        map.get(r.get(COMPETITIONS.ID)).stages().add(new FetchStageDTO(...));
-    }
-});
-```
-
-- `NOT NULL` columns that have no corresponding input field (e.g. `country` on create) are hardcoded at the adapter level (e.g. `""`), not propagated through the whole stack.
-
-### REST Endpoints
-
-One class per OAS delegate, located under `com.k9x.infrastructure.in.rest.endpoints.secured.<entity>`.
-
-Endpoints receive `UserInfoDTO` (injected via constructor from the loader bean) and delegate entirely to the service case:
-
-```java
-public class UpdateCompetition implements SecuredCompetitionsUpdateApiDelegate {
-    private final UpdateCompetitionServiceCase updateCompetitionServiceCase;
-    private final UserInfoDTO userDetails;
-
-    @Override
-    public ResponseEntity<Void> updateCompetitionSecured(String id, UpdateCompetitionBodyDTO body) {
-        updateCompetitionServiceCase.updateCompetition(
-                id,
-                new UpdateCompetitionCommand(body.getName(), body.getDescription(), body.getCountry(), body.getAddress()),
-                userDetails.getEmail(), userDetails.isOrganizer());
-        return ResponseEntity.ok().build();
-    }
-}
-```
-
----
-
-## Loader (`k9x-backend-loader`)
-
-All Spring `@Bean` declarations live here. One `@Configuration` class per concern:
-
-```
-com.k9x.configuration.secured.<entity>/
-  SecuredXxxEndpointConfiguration.java   ← wires endpoint classes
-  XxxUseCaseConfiguration.java           ← wires service cases
-com.k9x.configuration.persistence.<entity>/
-  XxxJooqAdapterConfiguration.java       ← wires jOOQ adapters
-```
-
-Endpoint beans receive their service case and `UserInfoDTO` beans as constructor arguments.
+- One class per port, named `XxxJooqAdapter`, in `com.k9x.infrastructure.out.postgres.<entity>`.
+- Filter deleted rows with `deleted_at IS NULL`. In a LEFT JOIN, the joined table's filter goes in the
+  `ON`, not in the `WHERE`, so that parents with no active children are kept.
+- `NOT NULL` columns with no matching input are filled in the adapter, not passed through every layer.
 
 ---
 
